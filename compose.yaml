@@ -1,0 +1,41 @@
+name: local-jina-reader
+
+# Official Reader OSS, revision a9c8d46c1e4f8a2f4a4fe19e0f154c115d2aa974.
+x-image: &reader ghcr.io/jina-ai/reader:oss@sha256:9d045800ffa1bc95021cd4836899bd08cb2dcf343f65e60734ff2f274bd77f3e
+services:
+  reader:
+    image: *reader
+    init: true
+    shm_size: 1gb
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: 5m
+        max-file: "2"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/').then(r=>process.exit(r.ok?0:1))"]
+      start_period: 30s
+      interval: 30s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build:
+      context: ./web
+      args:
+        READER_IMAGE: *reader
+    init: true
+    restart: unless-stopped
+    depends_on:
+      reader:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      start_period: 10s
+      interval: 30s
+      start_interval: 2s
+      timeout: 5s
+    ports:
+      - "127.0.0.1:${READER_PORT:-3000}:3000"
